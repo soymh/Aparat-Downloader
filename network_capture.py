@@ -5,6 +5,7 @@ from selenium.webdriver.chrome.options import Options
 import sys
 import curses
 import math
+import os
 
 class NetworkCapture:
     def __init__(self):
@@ -162,26 +163,29 @@ if __name__ == "__main__":
     selected_url = capture.run(url)
     
     if selected_url:
-        print(f"\nYou selected: {selected_url}")
-        # Here you can add the next steps for processing the selected URL
-        print("\nWhat would you like to do next?")
-        print("1. Print full URL")
-        print("2. Save to file")
-        print("3. Exit")
+        print(f"\nSelected URL: {selected_url}")
         
-        choice = input("Enter your choice (1-3): ").strip()
+        # Automatically proceed to download phase
+        print("\nProceeding to download segments...")
         
-        if choice == "1":
-            print(f"Full URL: {selected_url}")
-        elif choice == "2":
-            filename = input("Enter filename to save URL: ").strip()
-            if filename:
-                with open(filename, 'w') as f:
-                    f.write(selected_url)
-                print(f"URL saved to {filename}")
-            else:
-                print("No filename provided.")
-        elif choice == "3":
-            print("Exiting...")
+        # Save the URL to a temporary file
+        with open("selected_url.txt", "w") as f:
+            f.write(selected_url)
+        
+        # Run the download script with the selected URL
+        import subprocess
+        import sys
+        download_script = os.path.join(os.path.dirname(__file__), "download_segments.py")
+        if os.path.exists(download_script):
+            try:
+                subprocess.run([sys.executable, download_script, selected_url])
+            except Exception as e:
+                print(f"Error running download script: {e}")
+                print("You can manually run the download script with:")
+                print(f"python download_segments.py {selected_url}")
         else:
-            print("Invalid choice. Exiting...")
+            print("Download script not found.")
+            print("Save this URL and use it with the download script:")
+            print(selected_url)
+    else:
+        print("No URL selected. Exiting.")
