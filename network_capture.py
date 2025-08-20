@@ -1,0 +1,187 @@
+import time
+import json
+from selenium import webdriver
+from selenium.webdriver.chrome.options import Options
+import sys
+import curses
+import math
+
+class NetworkCapture:
+    def __init__(self):
+        self.network_requests = []
+        self.selected_index = 0
+
+    def setup_driver(self):
+        """Setup Chrome driver with network logging enabled"""
+        chrome_options = Options()
+        chrome_options.add_argument("--headless")  # Run in background
+        chrome_options.add_argument("--no-sandbox")
+        chrome_options.add_argument("--disable-dev-shm-usage")
+        chrome_options.add_argument("--log-level=3")  # Suppress logging
+        
+        # Enable performance logging
+        chrome_options.set_capability('goog:loggingPrefs', {'performance': 'ALL'})
+        
+        self.driver = webdriver.Chrome(options=chrome_options)
+        
+        # Enable network domain for logging
+        self.driver.execute_cdp_cmd('Network.enable', {})
+
+    def capture_requests(self, url):
+        """Navigate to URL and capture network requests"""
+        print(f"Navigating to {url}...")
+        self.driver.get(url)
+        
+        # Wait for page to load and JS to execute
+        time.sleep(5)
+        
+        # Get all network logs
+        logs = self.driver.get_log('performance')
+        
+        # Filter and extract URLs from network requests
+        for log in logs:
+            try:
+                message = json.loads(log['message'])
+                if message['message']['method'] == 'Network.requestWillBeSent':
+                    url = message['message']['params']['request']['url']
+                    # Filter out non-http requests
+                    if url.startswith(('http://', 'https://')) and url not in self.network_requests:
+                        self.network_requests.append(url)
+            except (json.JSONDecodeError, KeyError):
+                # Skip malformed messages
+                continue
+        
+        print(f"Captured {len(self.network_requests)} network requests")
+
+    def display_menu_curses(self, stdscr):
+        """Display requests with curses-based selection"""
+        curses.curs_set(0)  # Hide cursor
+        curses.start_color()
+        curses.init_pair(1, curses.COLOR_BLACK, curses.COLOR_WHITE)  # Selected item
+        curses.init_pair(2, curses.COLOR_CYAN, curses.COLOR_BLACK)   # Header
+        
+        max_y, max_x = stdscr.getmaxyx()
+        
+        while True:
+            stdscr.clear()
+            
+            # Header
+            stdscr.addstr(0, 0, "NETWORK REQUEST CAPTURE", curses.color_pair(2) | curses.A_BOLD)
+            stdscr.addstr(1, 0, "=" * min(50, max_x-1))
+            stdscr.addstr(2, 0, "Use UP/DOWN arrows to navigate, ENTER to select, 'q' to quit")
+            stdscr.addstr(3, 0, "=" * min(50, max_x-1))
+            
+            if not self.network_requests:
+                stdscr.addstr(5, 0, "No network requests found.")
+                stdscr.refresh()
+                stdscr.getch()
+                return None
+            
+            # Calculate visible items
+            max_visible = max_y - 8  # Leave space for header and footer
+            start_idx = max(0, self.selected_index - max_visible // 2)
+            end_idx = min(len(self.network_requests), start_idx + max_visible)
+            
+            # Display requests
+            for i in range(start_idx, end_idx):
+                y_pos = 5 + (i - start_idx)
+                if y_pos >= max_y - 1:  # Prevent writing past screen
+                    break
+                    
+                url = self.network_requests[i]
+                display_url = url[:max_x-10] + "..." if len(url) > max_x-10 else url
+                
+                if i == self.selected_index:
+                    stdscr.addstr(y_pos, 0, f"> {i+1:3d}. {display_url}", curses.color_pair(1))
+                else:
+                    stdscr.addstr(y_pos, 0, f"  {i+1:3d}. {display_url}")
+            
+            # Footer with pagination info
+            if len(self.network_requests) > max_visible:
+                stdscr.addstr(max_y-2, 0, f"Showing {start_idx+1}-{end_idx} of {len(self.network_requests)} requests")
+            
+            stdscr.refresh()
+            
+            # Handle input
+            key = stdscr.getch()
+            
+            if key == curses.KEY_UP:
+                self.selected_index = max(0, self.selected_index - 1)
+            elif key == curses.KEY_DOWN:
+                self.selected_index = min(len(self.network_requests) - 1, self.selected_index + 1)
+            elif key == ord('\n'):  # Enter key
+                return self.network_requests[self.selected_index]
+            elif key == ord('q') or key == ord('Q'):
+                return None
+
+    def run(self, url):
+        """Main execution method"""
+        try:
+            self.setup_driver()
+            self.capture_requests(url)
+            
+            # Use curses for the interactive menu
+            selected_url = curses.wrapper(self.display_menu_curses)
+            
+            if selected_url:
+                print(f"\nSelected URL: {selected_url}")
+                return selected_url
+            else:
+                print("\nNo URL selected.")
+                return None
+                
+        finally:
+            if hasattr(self, 'driver'):
+                self.driver.quit()
+
+def get_user_input():
+    """Get URL from user input"""
+    print("NETWORK REQUEST CAPTURE TOOL")
+    print("=" * 30)
+    
+    # Get URL from command line argument or ask user for input
+    if len(sys.argv) > 1:
+        url = sys.argv[1]
+        print(f"Analyzing URL: {url}")
+    else:
+        url = input("Enter a URL to analyze: ").strip()
+        
+    # Validate URL format
+    if not url:
+        print("No URL provided. Exiting.")
+        sys.exit(1)
+        
+    if not url.startswith(('http://', 'https://')):
+        url = 'https://' + url
+    
+    return url
+
+if __name__ == "__main__":
+    url = get_user_input()
+    capture = NetworkCapture()
+    selected_url = capture.run(url)
+    
+    if selected_url:
+        print(f"\nYou selected: {selected_url}")
+        # Here you can add the next steps for processing the selected URL
+        print("\nWhat would you like to do next?")
+        print("1. Print full URL")
+        print("2. Save to file")
+        print("3. Exit")
+        
+        choice = input("Enter your choice (1-3): ").strip()
+        
+        if choice == "1":
+            print(f"Full URL: {selected_url}")
+        elif choice == "2":
+            filename = input("Enter filename to save URL: ").strip()
+            if filename:
+                with open(filename, 'w') as f:
+                    f.write(selected_url)
+                print(f"URL saved to {filename}")
+            else:
+                print("No filename provided.")
+        elif choice == "3":
+            print("Exiting...")
+        else:
+            print("Invalid choice. Exiting...")
