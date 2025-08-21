@@ -4,6 +4,197 @@ import requests
 from urllib.parse import urljoin, urlparse
 import subprocess
 import sys
+import curses
+from pathlib import Path
+
+# Available qualities
+QUALITIES = [240, 360, 480, 720, 1080]
+
+def check_quality_availability(base_url, quality):
+    """
+    Check if a specific quality is available by sending a request to the URL
+    We check the first segment (s-0-v1-a1.ts) of each quality to verify availability
+    """
+    try:
+        # Parse the URL to get the path components
+        parsed_url = urlparse(base_url)
+        path_parts = parsed_url.path.split('/')
+        
+        # Make sure we have at least 4 parts
+        if len(path_parts) < 4:
+            return False
+            
+        # Find and replace the quality part in the 4th path component
+        third_part = path_parts[2]  # 4th part (0-indexed)
+        
+        # Look for pattern like -360p or -360.ts in the 4th part
+        quality_pattern = r'-(\d+)(p|\.ts|\.apt|\.mp4)'
+        match = re.search(quality_pattern, third_part)
+        
+        if not match:
+            return False
+            
+        # Replace the quality in the 4th part
+        old_quality = match.group(1)
+        quality_suffix = match.group(2)  # p, .ts, .apt, .mp4, etc.
+        
+        # Create new 4th part with the target quality
+        if quality_suffix == 'p':
+            new_third_part = third_part.replace(f"-{old_quality}p", f"-{quality}p")
+        else:
+            # For .ts, .apt, .mp4, etc.
+            new_third_part = third_part.replace(f"-{old_quality}{quality_suffix}", f"-{quality}{quality_suffix}")
+            
+        # Update the path parts
+        path_parts[2] = new_third_part
+        
+        # Reconstruct the path
+        new_path = '/'.join(path_parts)
+        
+        # Replace segment pattern to check first segment (s-0-v1-a1.ts)
+        segment_pattern = r's-(\d+)-v\d+-a\d+\.ts'
+        new_path = re.sub(segment_pattern, 's-1-v1-a1.ts', new_path)
+        
+        # Reconstruct the full URL
+        new_url = parsed_url._replace(path=new_path).geturl()
+        
+        # Send a HEAD request to check availability of first segment
+        response = requests.head(new_url, timeout=10)
+        # Consider quality available only if status code is 200 (OK)
+        return response.status_code == 200
+        
+    except requests.RequestException as e:
+        # If there's a network error, consider quality unavailable
+        return False
+    except Exception as e:
+        # Any other error
+        return False
+
+def select_quality_curses(base_url):
+    """
+    Allow user to select quality using curses interface
+    """
+    print("Checking available qualities...")
+    
+    # Check which qualities are available
+    available_qualities = []
+    for quality in QUALITIES:
+        if check_quality_availability(base_url, quality):
+            available_qualities.append(quality)
+            print(f"  {quality}p: Available")
+        else:
+            print(f"  {quality}p: Not available")
+    
+    if not available_qualities:
+        print("No available qualities found.")
+        return None
+    
+    # Simple selection without curses if only one quality available
+    if len(available_qualities) == 1:
+        print(f"Only {available_qualities[0]}p quality is available.")
+        return available_qualities[0]
+    
+    # Use curses for selection
+    selected_index = 0
+    
+    def display_menu(stdscr):
+        nonlocal selected_index
+        curses.curs_set(0)  # Hide cursor
+        curses.start_color()
+        curses.init_pair(1, curses.COLOR_BLACK, curses.COLOR_WHITE)  # Selected item
+        curses.init_pair(2, curses.COLOR_CYAN, curses.COLOR_BLACK)   # Header
+        
+        while True:
+            stdscr.clear()
+            
+            # Header
+            stdscr.addstr(0, 0, "SELECT VIDEO QUALITY", curses.color_pair(2) | curses.A_BOLD)
+            stdscr.addstr(1, 0, "=" * 30)
+            stdscr.addstr(2, 0, "Use UP/DOWN arrows to navigate, ENTER to select, 'q' to quit")
+            stdscr.addstr(3, 0, "=" * 30)
+            
+            # Display qualities
+            for i, quality in enumerate(available_qualities):
+                y_pos = 5 + i
+                if i == selected_index:
+                    stdscr.addstr(y_pos, 0, f"> {quality}p", curses.color_pair(1))
+                else:
+                    stdscr.addstr(y_pos, 0, f"  {quality}p")
+            
+            stdscr.refresh()
+            
+            # Handle input
+            key = stdscr.getch()
+            
+            if key == curses.KEY_UP:
+                selected_index = max(0, selected_index - 1)
+            elif key == curses.KEY_DOWN:
+                selected_index = min(len(available_qualities) - 1, selected_index + 1)
+            elif key == ord('\n'):  # Enter key
+                return available_qualities[selected_index]
+            elif key == ord('q') or key == ord('Q'):
+                return None
+    
+    # Run curses interface
+    try:
+        selected_quality = curses.wrapper(display_menu)
+        return selected_quality
+    except Exception as e:
+        print(f"Error in quality selection: {e}")
+        # Fallback to simple selection
+        print("Available qualities:")
+        for i, quality in enumerate(available_qualities):
+            print(f"{i+1}. {quality}p")
+        try:
+            choice = int(input("Select quality (enter number): ")) - 1
+            if 0 <= choice < len(available_qualities):
+                return available_qualities[choice]
+        except ValueError:
+            pass
+        return None
+
+def update_url_for_quality(base_url, quality):
+    """
+    Update the URL to point to the selected quality by modifying the 4th path part
+    """
+    # Parse the URL to get the path components
+    parsed_url = urlparse(base_url)
+    path_parts = parsed_url.path.split('/')
+    
+    # Make sure we have at least 4 parts
+    if len(path_parts) < 4:
+        return base_url
+        
+    # Find and replace the quality part in the 4th path component
+    third_part = path_parts[2]
+    
+    # Look for pattern like -360p or -360.ts in the 4th part
+    quality_pattern = r'-(\d+)(p|\.ts|\.apt|\.mp4)'
+    match = re.search(quality_pattern, third_part)
+    
+    if not match:
+        return base_url
+        
+    # Replace the quality in the 4th part
+    old_quality = match.group(1)
+    quality_suffix = match.group(2)  # p, .ts, .apt, .mp4, etc.
+    
+    # Create new 4th part with the target quality
+    if quality_suffix == 'p':
+        new_third_part = third_part.replace(f"-{old_quality}p", f"-{quality}p")
+    else:
+        # For .ts, .apt, .mp4, etc.
+        new_third_part = third_part.replace(f"-{old_quality}{quality_suffix}", f"-{quality}{quality_suffix}")
+        
+    # Update the path parts
+    path_parts[2] = new_third_part
+    
+    # Reconstruct the path
+    new_path = '/'.join(path_parts)
+    
+    # Reconstruct the full URL
+    new_url = parsed_url._replace(path=new_path).geturl()
+    return new_url
 
 def download_segment_files(base_url, output_dir):
     """
@@ -29,7 +220,7 @@ def download_segment_files(base_url, output_dir):
     downloaded_files = []
     index = 1
     
-    print(f"Starting download from index {current_number}...")
+    print(f"Starting download from index {index}...")
     
     while True:
         # Create the new URL with the current index
@@ -131,12 +322,25 @@ def main():
         print("Invalid URL format. Please include http:// or https://")
         return
     
-    # Create output directory
-    output_dir = "downloaded_segments"
+    # Let user select quality
+    selected_quality = select_quality_curses(base_url)
+    
+    if selected_quality is None:
+        print("No quality selected. Exiting.")
+        return
+    
+    # Update URL for selected quality
+    quality_url = update_url_for_quality(base_url, selected_quality)
+    print(f"Selected quality: {selected_quality}p")
+    print(f"Using URL: {quality_url}")
+    
+    # Create output directory with quality info
+    output_dir = f"downloaded_segments_{selected_quality}p"
     print(f"Saving segments to: {output_dir}")
     
     # Download all segments
-    segment_files = download_segment_files(base_url, output_dir)
+    print(f"Qualty url:{quality_url}")
+    segment_files = download_segment_files(quality_url, output_dir)
     
     if not segment_files:
         print("No segments were downloaded. Exiting.")
@@ -145,7 +349,7 @@ def main():
     # Ask user for output filename
     output_filename = input("Enter the output MP4 filename (without extension): ").strip()
     if not output_filename:
-        output_filename = "output"
+        output_filename = f"video_{selected_quality}p"
     
     output_file = f"{output_filename}.mp4"
     

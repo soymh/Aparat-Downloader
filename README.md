@@ -6,8 +6,9 @@ A tool to download videos from Aparat by capturing network requests and download
 
 1. **Network Request Capture**: Captures all network requests from a webpage using Selenium
 2. **Interactive Selection**: Allows you to select the video URL using an interactive terminal interface
-3. **Segment Downloading**: Downloads video segments by incrementing the segment number
-4. **Video Merging**: Merges all downloaded segments into a single MP4 file
+3. **Quality Selection**: Choose from available qualities (240p, 360p, 480p, 720p, 1080p)
+4. **Segment Downloading**: Downloads video segments by incrementing the segment number
+5. **Video Merging**: Merges all downloaded segments into a single MP4 file
 
 ## Requirements
 
@@ -57,21 +58,32 @@ python main.py
 2. The tool will capture all network requests
 3. Use arrow keys to navigate through the requests
 4. Press Enter to select a request
-5. The selected URL will be processed in the next step
+5. The selected URL will be automatically passed to the download phase
 
 ### Option 2: Segment Download and Merge
 
 1. Provide a base URL for video segments (e.g., `https://example.com/video/s-1-v1-a1.ts?token=...`)
 2. The tool will:
+   - Check available qualities (240p, 360p, 480p, 720p, 1080p)
+   - Test each quality by requesting the first segment
+   - Show only available qualities in an interactive menu
+   - Allow you to select quality using arrow keys
    - Replace the segment number (`s-{n}-v1-a1.ts`) starting from 0
    - Download each segment until a 404 response is received
-   - Save all segments to a `downloaded_segments` directory
+   - Save all segments to a `downloaded_segments_{quality}p` directory
    - Merge all segments into a single MP4 file using ffmpeg
 
 ## How It Works
 
 ### Network Capture
 The tool uses Selenium in headless mode to load a webpage and capture all network requests made by the browser, including those made by JavaScript.
+
+### Quality Selection
+The tool identifies available video qualities by:
+1. Parsing the URL to find the quality identifier in the 4th path part
+2. Systematically replacing the quality number (e.g., 360 → 720)
+3. Checking availability by requesting the first segment (s-0-v1-a1.ts)
+4. Only showing qualities that return a 200 status code
 
 ### Segment Downloading
 For Aparat videos, the video is split into multiple TS (Transport Stream) segments. The tool:
@@ -87,7 +99,14 @@ A typical Aparat segment URL looks like:
 https://caspian13.asset.aparat.com/aparat-video/65a09de9a8172178d74da093f97cdc6360108180-360p.apt/s-1-v1-a1.ts?wmsAuthSign=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0b2tlbiI6ImIxYzYwM2I0OWVjZmNiZDhmNDY3NDQwMWE0ZmQ4NWI5IiwiZXhwIjoxNzU1NzQ3NzU0LCJpc3MiOiJTYWJhIElkZWEgR1NJRyJ9.nSdLaDD2NuLgHGrFpVC4kq-GR7U6KQz_lnpRAEf2AWU&_CF=&_CT=
 ```
 
-The tool will download:
+The tool will check for:
+- `...-240p.apt/...`
+- `...-360p.apt/...` 
+- `...-480p.apt/...`
+- `...-720p.apt/...`
+- `...-1080p.apt/...`
+
+And download segments:
 - `s-0-v1-a1.ts`
 - `s-1-v1-a1.ts`
 - `s-2-v1-a1.ts`
