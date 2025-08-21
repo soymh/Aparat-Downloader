@@ -6,9 +6,10 @@ A tool to download videos from Aparat by capturing network requests and download
 
 1. **Network Request Capture**: Captures all network requests from a webpage using Selenium
 2. **Interactive Selection**: Allows you to select the video URL using an interactive terminal interface
-3. **Quality Selection**: Choose from available qualities (240p, 360p, 480p, 720p, 1080p)
-4. **Segment Downloading**: Downloads video segments by incrementing the segment number
-5. **Video Merging**: Merges all downloaded segments into a single MP4 file
+3. **Automatic Selection**: Automatically select the video URL with the `--auto` flag
+4. **Quality Selection**: Choose from available qualities (240p, 360p, 480p, 720p, 1080p)
+5. **Segment Downloading**: Downloads video segments by incrementing the segment number
+6. **Video Merging**: Merges all downloaded segments into a single MP4 file
 
 ## Requirements
 
@@ -46,10 +47,23 @@ A tool to download videos from Aparat by capturing network requests and download
 
 ## Usage
 
+### Normal Usage
 Run the main script:
 
 ```bash
 python main.py
+```
+
+### Automatic Mode
+To automatically capture network requests and select the video URL without user interaction, use the `--auto` flag:
+
+```bash
+python main.py --auto [URL]
+```
+
+For example:
+```bash
+python main.py --auto https://www.aparat.com/v/VIDEO_ID
 ```
 
 ### Option 1: Network Request Capture
@@ -77,6 +91,12 @@ python main.py
 
 ### Network Capture
 The tool uses Selenium in headless mode to load a webpage and capture all network requests made by the browser, including those made by JavaScript.
+
+### Automatic Selection
+When using the `--auto` flag, the tool automatically identifies Aparat video segment URLs by matching patterns in the captured network requests. It looks for URLs that match the pattern:
+```
+https://.*aparat\.com/.*/s-\d+-v\d+-a\d+\.ts.*
+```
 
 ### Quality Selection
 The tool identifies available video qualities by:

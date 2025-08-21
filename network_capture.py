@@ -6,6 +6,7 @@ import sys
 import curses
 import math
 import os
+import re
 
 class NetworkCapture:
     def __init__(self):
@@ -115,25 +116,53 @@ class NetworkCapture:
             elif key == ord('q') or key == ord('Q'):
                 return None
 
-    def run(self, url):
+    def auto_select_url(self):
+        """Automatically select the video URL from captured requests"""
+        # Pattern for Aparat video segments
+        pattern = r'https://.*aparat\.com/.*/s-\d+-v\d+-a\d+\.ts.*'
+        
+        # Look for matching URLs
+        matching_urls = [url for url in self.network_requests if re.match(pattern, url)]
+        
+        if matching_urls:
+            # Return the first matching URL (they should all be part of the same video)
+            return matching_urls[0]
+        
+        return None
+
+    def run(self, url, auto_mode=False):
         """Main execution method"""
         try:
             self.setup_driver()
             self.capture_requests(url)
             
-            # Use curses for the interactive menu
-            selected_url = curses.wrapper(self.display_menu_curses)
-            
-            if selected_url:
-                print(f"\nSelected URL: {selected_url}")
-                return selected_url
+            if auto_mode:
+                # Auto-select the URL
+                selected_url = self.auto_select_url()
+                if selected_url:
+                    print(f"AUTO_SELECTED_URL:{selected_url}")
+                    return selected_url
+                else:
+                    print("AUTO_SELECTED_URL:")
+                    return None
             else:
-                print("\nNo URL selected.")
-                return None
+                # Use curses for the interactive menu
+                selected_url = curses.wrapper(self.display_menu_curses)
+                
+                if selected_url:
+                    print(f"\nSelected URL: {selected_url}")
+                    return selected_url
+                else:
+                    print("\nNo URL selected.")
+                    return None
                 
         finally:
             if hasattr(self, 'driver'):
                 self.driver.quit()
+
+def is_auto_mode():
+    """Check if --auto flag is present in arguments"""
+    return "--auto" in sys.argv
 
 def get_user_input():
     """Get URL from user input"""
@@ -141,8 +170,10 @@ def get_user_input():
     print("=" * 30)
     
     # Get URL from command line argument or ask user for input
-    if len(sys.argv) > 1:
-        url = sys.argv[1]
+    # Skip --auto argument if present
+    url_args = [arg for arg in sys.argv[1:] if arg != "--auto"]
+    if url_args:
+        url = url_args[0]
         print(f"Analyzing URL: {url}")
     else:
         url = input("Enter a URL to analyze: ").strip()
@@ -158,11 +189,15 @@ def get_user_input():
     return url
 
 if __name__ == "__main__":
+    auto_mode = is_auto_mode()
+    if auto_mode:
+        print("Auto mode enabled")
+    
     url = get_user_input()
     capture = NetworkCapture()
-    selected_url = capture.run(url)
+    selected_url = capture.run(url, auto_mode)
     
-    if selected_url:
+    if selected_url and not auto_mode:
         print(f"\nSelected URL: {selected_url}")
         
         # Automatically proceed to download phase
@@ -187,5 +222,7 @@ if __name__ == "__main__":
             print("Download script not found.")
             print("Save this URL and use it with the download script:")
             print(selected_url)
-    else:
+    elif not selected_url and auto_mode:
+        print("No URL found in auto mode.")
+    elif not selected_url:
         print("No URL selected. Exiting.")
