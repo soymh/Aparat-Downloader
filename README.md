@@ -95,8 +95,14 @@ The tool uses Selenium in headless mode to load a webpage and capture all networ
 ### Automatic Selection
 When using the `--auto` flag, the tool automatically identifies Aparat video segment URLs by matching patterns in the captured network requests. It looks for URLs that match the pattern:
 ```
-https://.*aparat\.com/.*/s-\d+-v\d+-a\d+\.ts.*
+https://.*aparat\.com/.*/s-\d+-v\d+-a\d+\.\w+.*
 ```
+
+This flexible pattern works with various file extensions including:
+- `.ts` (Transport Stream)
+- `.apt` (Aparat's custom extension)
+- `.mp4` (MPEG-4)
+- And other extensions
 
 ### Quality Selection
 The tool identifies available video qualities by:
@@ -114,9 +120,11 @@ For Aparat videos, the video is split into multiple TS (Transport Stream) segmen
 
 ## Example URLs
 
-A typical Aparat segment URL looks like:
+Aparat segment URLs can have various formats:
 ```
-https://caspian13.asset.aparat.com/aparat-video/65a09de9a8172178d74da093f97cdc6360108180-360p.apt/s-1-v1-a1.ts?wmsAuthSign=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0b2tlbiI6ImIxYzYwM2I0OWVjZmNiZDhmNDY3NDQwMWE0ZmQ4NWI5IiwiZXhwIjoxNzU1NzQ3NzU0LCJpc3MiOiJTYWJhIElkZWEgR1NJRyJ9.nSdLaDD2NuLgHGrFpVC4kq-GR7U6KQz_lnpRAEf2AWU&_CF=&_CT=
+https://hajifirouz34.asset.aparat.com/aparat-video/ABCDE-1080p.mp4/s-21-v1-a1.ts?wmsAuthSign=...
+https://persian12.asset.aparat.com/aparat-video/FGHIJ-1080p.mp4/s-22-v1-a1.apt?wmsAuthSign=...
+https://caspian13.asset.aparat.com/aparat-video/KLMNO-720p.apt/s-5-v1-a1.mp4?token=...
 ```
 
 The tool will check for:
@@ -127,9 +135,9 @@ The tool will check for:
 - `...-1080p.apt/...`
 
 And download segments:
-- `s-0-v1-a1.ts`
 - `s-1-v1-a1.ts`
 - `s-2-v1-a1.ts`
+- `s-3-v1-a1.ts`
 - ...
 
 Until it receives a 404 response.

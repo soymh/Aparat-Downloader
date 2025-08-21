@@ -118,15 +118,19 @@ class NetworkCapture:
 
     def auto_select_url(self):
         """Automatically select the video URL from captured requests"""
-        # Pattern for Aparat video segments
-        pattern = r'https://.*aparat\.com/.*/s-\d+-v\d+-a\d+\.ts.*'
+        # More flexible pattern for Aparat video segments
+        # This pattern matches URLs with various extensions (.ts, .apt, .mp4, etc.)
+        patterns = [
+            r'https://.*aparat\.com/.*/s-\d+-v\d+-a\d+\.\w+.*',  # General pattern for any extension
+            r'https://.*aparat\.com/.*/s-\d+-v\d+-a\d+\.(ts|apt|mp4).*'  # Specific extensions
+        ]
         
         # Look for matching URLs
-        matching_urls = [url for url in self.network_requests if re.match(pattern, url)]
-        
-        if matching_urls:
-            # Return the first matching URL (they should all be part of the same video)
-            return matching_urls[0]
+        for pattern in patterns:
+            matching_urls = [url for url in self.network_requests if re.match(pattern, url)]
+            if matching_urls:
+                # Return the first matching URL (they should all be part of the same video)
+                return matching_urls[0]
         
         return None
 
